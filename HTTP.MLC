@@ -1,0 +1,127 @@
+*********************************************************************
+* HTTP.MLC - HTTP/1.1 Client for z390
+*
+* Usage: ez390 HTTP PARM='GET http://example.com/'
+*
+* Copyright 2025 - Apache 2.0 License
+*********************************************************************
+HTTP     CSECT
+         STM   14,12,12(13)        Save registers
+         LR    12,15               Base register
+         USING HTTP,12
+         LA    11,SAVEAREA
+         ST    13,4(11)
+         ST    11,8(13)
+         LR    13,11
+*
+* Parse PARM - format: METHOD URL
+* Example: GET http://example.com/path
+*
+         L     2,0(1)              PARM address
+         LH    3,0(2)              PARM length
+         LTR   3,3
+         BZ    NOPARM
+         LA    4,2(2)              Start of PARM text
+*
+* TODO: Parse METHOD (GET/POST/etc) from PARM
+* TODO: Parse URL - extract HOST, PORT, PATH
+*
+*********************************************************************
+* Connect to server
+*********************************************************************
+CONNECT  DS    0H
+         TCPIO OPEN,HOST=HOSTIP,PORT=80
+         LTR   15,15
+         BNZ   CONNERR
+*
+*********************************************************************
+* Build HTTP Request
+* Format:
+*   GET /path HTTP/1.1\r\n
+*   Host: hostname\r\n
+*   Connection: close\r\n
+*   \r\n
+*********************************************************************
+BUILDREQ DS    0H
+* TODO: Build request in REQBUF
+* TODO: Calculate request length in REQLEN
+*
+*********************************************************************
+* Send HTTP Request
+*********************************************************************
+SENDREQ  DS    0H
+         TCPIO SEND,MSG=REQBUF,LMSG=REQLEN,PORT=80
+         LTR   15,15
+         BNZ   SENDERR
+*
+*********************************************************************
+* Receive HTTP Response
+*********************************************************************
+RECVRESP DS    0H
+         TCPIO RECEIVE,MSG=RSPBUF,LMSG=RSPMAX,PORT=80
+         LTR   15,15
+         BNZ   RECVERR
+         ST    1,RSPLEN            Actual bytes received
+*
+*********************************************************************
+* Parse Response
+* TODO: Find status line (HTTP/1.1 200 OK)
+* TODO: Find headers
+* TODO: Find blank line (end of headers)
+* TODO: Extract body
+*********************************************************************
+PARSE    DS    0H
+* TODO: Parse response, print body to SYSOUT
+*
+*********************************************************************
+* Close connection and exit
+*********************************************************************
+DONE     DS    0H
+         TCPIO CLOSE,PORT=80
+         SR    15,15               RC=0
+         B     EXIT
+*
+NOPARM   DS    0H
+         WTO   'HTTP: No PARM specified'
+         LA    15,8
+         B     EXIT
+*
+CONNERR  DS    0H
+         WTO   'HTTP: Connection failed'
+         LA    15,12
+         B     EXIT
+*
+SENDERR  DS    0H
+         WTO   'HTTP: Send failed'
+         LA    15,12
+         B     DONE
+*
+RECVERR  DS    0H
+         WTO   'HTTP: Receive failed'
+         LA    15,12
+         B     DONE
+*
+EXIT     DS    0H
+         L     13,4(13)
+         LM    14,12,12(13)
+         BR    14
+*
+*********************************************************************
+* Constants
+*********************************************************************
+CRLF     DC    X'0D0A'             Carriage return, line feed
+HTTP11   DC    C' HTTP/1.1'
+HOSTIP   DC    C'93.184.216.34',X'00'  example.com IP (null terminated)
+*
+*********************************************************************
+* Working Storage
+*********************************************************************
+SAVEAREA DS    18F
+REQLEN   DS    F                   Request length
+RSPLEN   DS    F                   Response length received
+RSPMAX   DC    F'8192'             Max response buffer
+REQBUF   DS    CL512               Request buffer
+RSPBUF   DS    CL8192              Response buffer
+*
+         LTORG
+         END   HTTP

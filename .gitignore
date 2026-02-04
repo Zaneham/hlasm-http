@@ -1,0 +1,13 @@
+# z390 build artifacts
+*.OBJ
+*.390
+*.LST
+*.PRN
+*.ERR
+*.STA
+*.TRE
+*.BAL
+*.PCH
+*.LOG
+*.TRA
+*.dat
