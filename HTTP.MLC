@@ -1,127 +1,89 @@
-*********************************************************************
-* HTTP.MLC - HTTP/1.1 Client for z390
-*
-* Usage: ez390 HTTP PARM='GET http://example.com/'
-*
-* Copyright 2025 - Apache 2.0 License
-*********************************************************************
+**************************************************************
+*  HLASM HTTP Client - HTTP/1.1 Client for Z390
+*  Author: Zane Hambly
+*        Date 2026-02-05
+**********************************************************
+         TITLE ' HTTP CLIENT'
+         PRINT NOGEN
 HTTP     CSECT
-         STM   14,12,12(13)        Save registers
-         LR    12,15               Base register
-         USING HTTP,12
-         LA    11,SAVEAREA
-         ST    13,4(11)
-         ST    11,8(13)
-         LR    13,11
+         STM  R14,R12,12(R13)     Save registers
+         LR  R12,R15
+         USING HTTP,R12
+         LA R11,SAVEAREA
+         ST R13,4(R11)          Save old R13
+         ST R11,8(R13)          Set new R13
+         LR R13,R11
+
+         WTO   'We are connecting!.....'
+         TCPIO OPEN,HOST=*,PORT=3000
+         LTR R15,R15
+         BNZ  CONNERR
+         WTO  'Connection successful!.....'
+* Send HTTP Request :-) 
+         TCPIO SEND,MSG=REQBUF,LMSG==A(REQEND-REQBUF),PORT=3000
+         LTR R15,R15
+         BNZ  SENDERR
+         WTO 'Request sent!.....'
+* receive HTTP Response woop woop
+         TCPIO RECEIVE,MSG=RSPBUF,LMSG=2048,PORT=3000
+         LTR R15,R15
+         BNZ RECVERR
+         ST R1,RSPLEN
+         WTO 'Response received!.....'
+         TCPIO CLOSE,PORT=3000
+         B  EXIT
 *
-* Parse PARM - format: METHOD URL
-* Example: GET http://example.com/path
+CONNERR  DS  0H
+         WTO  'Connection failed!.....'
+         B EXIT
 *
-         L     2,0(1)              PARM address
-         LH    3,0(2)              PARM length
-         LTR   3,3
-         BZ    NOPARM
-         LA    4,2(2)              Start of PARM text
+SENDERR  DS  0H
+         WTO 'Failed to send request!.....'
+         B EXIT      
 *
-* TODO: Parse METHOD (GET/POST/etc) from PARM
-* TODO: Parse URL - extract HOST, PORT, PATH
+RECVERR  DS  0H
+         WTO 'Failed to receive response!.....'
+         B EXIT      
 *
-*********************************************************************
-* Connect to server
-*********************************************************************
-CONNECT  DS    0H
-         TCPIO OPEN,HOST=HOSTIP,PORT=80
-         LTR   15,15
-         BNZ   CONNERR
+EXIT     DS  0H
+         L R13,4(R13)          Restore old R13
+         LM R14,R12,12(R13)     Restore registers
+         SR R15,R15
+         BR R14
 *
-*********************************************************************
-* Build HTTP Request
-* Format:
-*   GET /path HTTP/1.1\r\n
-*   Host: hostname\r\n
-*   Connection: close\r\n
-*   \r\n
-*********************************************************************
-BUILDREQ DS    0H
-* TODO: Build request in REQBUF
-* TODO: Calculate request length in REQLEN
+HOSTIP   DC C'93.184.216.34',X'00'
+SAVEAREA DS 18F
 *
-*********************************************************************
-* Send HTTP Request
-*********************************************************************
-SENDREQ  DS    0H
-         TCPIO SEND,MSG=REQBUF,LMSG=REQLEN,PORT=80
-         LTR   15,15
-         BNZ   SENDERR
+* HTTP Request - GET / HTTP/1.1
 *
-*********************************************************************
-* Receive HTTP Response
-*********************************************************************
-RECVRESP DS    0H
-         TCPIO RECEIVE,MSG=RSPBUF,LMSG=RSPMAX,PORT=80
-         LTR   15,15
-         BNZ   RECVERR
-         ST    1,RSPLEN            Actual bytes received
+REQBUF   DC C'GET / HTTP/1.1',X'0D0A'
+         DC C'Host: example.com',X'0D0A'
+         DC C'Connection: close',X'0D0A'
+         DC C'User-Agent: Z390 HTTP Client',X'0D0A'
+         DC X'0D0A'  End of headers
+REQEND   EQU   *
+REQLEN   DC A(REQEND-REQBUF) 
 *
-*********************************************************************
-* Parse Response
-* TODO: Find status line (HTTP/1.1 200 OK)
-* TODO: Find headers
-* TODO: Find blank line (end of headers)
-* TODO: Extract body
-*********************************************************************
-PARSE    DS    0H
-* TODO: Parse response, print body to SYSOUT
+* Response buffer
 *
-*********************************************************************
-* Close connection and exit
-*********************************************************************
-DONE     DS    0H
-         TCPIO CLOSE,PORT=80
-         SR    15,15               RC=0
-         B     EXIT
-*
-NOPARM   DS    0H
-         WTO   'HTTP: No PARM specified'
-         LA    15,8
-         B     EXIT
-*
-CONNERR  DS    0H
-         WTO   'HTTP: Connection failed'
-         LA    15,12
-         B     EXIT
-*
-SENDERR  DS    0H
-         WTO   'HTTP: Send failed'
-         LA    15,12
-         B     DONE
-*
-RECVERR  DS    0H
-         WTO   'HTTP: Receive failed'
-         LA    15,12
-         B     DONE
-*
-EXIT     DS    0H
-         L     13,4(13)
-         LM    14,12,12(13)
-         BR    14
-*
-*********************************************************************
-* Constants
-*********************************************************************
-CRLF     DC    X'0D0A'             Carriage return, line feed
-HTTP11   DC    C' HTTP/1.1'
-HOSTIP   DC    C'93.184.216.34',X'00'  example.com IP (null terminated)
-*
-*********************************************************************
-* Working Storage
-*********************************************************************
-SAVEAREA DS    18F
-REQLEN   DS    F                   Request length
-RSPLEN   DS    F                   Response length received
-RSPMAX   DC    F'8192'             Max response buffer
-REQBUF   DS    CL512               Request buffer
-RSPBUF   DS    CL8192              Response buffer
-*
-         LTORG
-         END   HTTP
+RSPBUF   DS CL2048
+RSPLEN   DS F
+         
+R0       EQU   0
+R1       EQU   1
+R2       EQU   2
+R3       EQU   3
+R4       EQU   4
+R5       EQU   5
+R6       EQU   6
+R7       EQU   7
+R8       EQU   8
+R9       EQU   9
+R10      EQU   10
+R11      EQU   11
+R12      EQU   12
+R13      EQU   13
+R14      EQU   14
+R15      EQU   15
+
+            END HTTP
